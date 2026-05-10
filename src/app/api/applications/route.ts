@@ -2,7 +2,9 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { submitApplicationSchema } from "@/lib/validators/application"
-import { logger } from "@/lib/logger"
+import { logger, businessEvent } from "@/lib/logger"
+import { sendEmail } from "@/lib/email"
+import { ApplicationReceivedEmail } from "@/emails/application-received"
 
 export async function POST(req: Request) {
   const session = await getSession()
@@ -78,6 +80,18 @@ export async function POST(req: Request) {
   })
 
   logger.info("Application submitted", { makerId: maker.id })
+
+  // Send confirmation email
+  sendEmail({
+    to: parsed.data.email,
+    subject: "Your application to Atelier has been received",
+    react: ApplicationReceivedEmail({
+      makerName: parsed.data.fullName,
+      craftCategory: parsed.data.craftCategory,
+    }),
+  }).catch(() => {}) // fire-and-forget
+
+  businessEvent("application.submitted", { makerId: maker.id, craft: parsed.data.craftCategory })
 
   return NextResponse.json({
     status: "submitted",

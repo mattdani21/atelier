@@ -3,6 +3,9 @@ import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { reviewApplicationSchema } from "@/lib/validators/application"
 import { logger, businessEvent } from "@/lib/logger"
+import { sendEmail } from "@/lib/email"
+import { MakerAdmittedEmail } from "@/emails/maker-admitted"
+import { MakerDeclinedEmail } from "@/emails/maker-declined"
 
 export async function POST(
   req: Request,
@@ -22,7 +25,11 @@ export async function POST(
 
   const application = await prisma.makerApplication.findUnique({
     where: { id },
-    include: { maker: true },
+    include: {
+      maker: {
+        include: { user: { select: { email: true } } },
+      },
+    },
   })
 
   if (!application) {
@@ -66,6 +73,28 @@ export async function POST(
     makerId: application.makerId,
     reviewedBy: session.user.id,
   })
+
+  // Send notification email
+  const makerEmail = application.maker.user.email
+  const makerName =
+    (application.payload as any)?.fullName ||
+    (application.payload as any)?.workshopName ||
+    "Maker"
+  const dashboardUrl = `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`
+
+  if (decision === "ADMITTED") {
+    sendEmail({
+      to: makerEmail,
+      subject: "Welcome to Atelier — your application has been accepted",
+      react: MakerAdmittedEmail({ makerName, dashboardUrl }),
+    }).catch(() => {})
+  } else {
+    sendEmail({
+      to: makerEmail,
+      subject: "An update on your Atelier application",
+      react: MakerDeclinedEmail({ makerName, reason: juryNotes || undefined }),
+    }).catch(() => {})
+  }
 
   return NextResponse.json({
     status: newStatus,
