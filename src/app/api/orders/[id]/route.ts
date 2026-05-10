@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server"
+import { getSession } from "@/lib/auth-utils"
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+
+export async function GET(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getSession()
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+  const { id } = await params
+
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: {
+      items: {
+        include: {
+          variant: {
+            include: {
+              work: {
+                include: {
+                  media: { orderBy: { position: "asc" }, take: 1 },
+                  maker: { select: { slug: true, region: true } },
+                },
+              },
+            },
+          },
+          maker: { select: { slug: true } },
+        },
+      },
+    },
+  })
+
+  if (!order) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+  return NextResponse.json({ order })
+}
+
+// Maker: update order item progress
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getSession()
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+  const { id } = await params
+  const maker = await prisma.maker.findUnique({ where: { userId: session.user.id } })
+  if (!maker) return NextResponse.json({ error: "Not a maker" }, { status: 403 })
+
+  const body = await req.json()
+  const { orderItemId, status, progressPhotoUrl, trackingNumber, carrier } = body
+
+  if (orderItemId) {
+    const item = await prisma.orderItem.findUnique({
+      where: { id: orderItemId },
+      include: { order: true },
+    })
+
+    if (!item || item.makerId !== maker.id) {
+      return NextResponse.json({ error: "Not your order item" }, { status: 403 })
+    }
+
+    const update: any = {}
+    if (status) update.status = status
+    if (progressPhotoUrl) {
+      update.progressPhotos = [...(item.progressPhotos || []), progressPhotoUrl]
+    }
+
+    await prisma.orderItem.update({
+      where: { id: orderItemId },
+      data: update,
+    })
+
+    // If shipping, create or update shipment
+    if (trackingNumber) {
+      await prisma.shipment.upsert({
+        where: { id: `${item.orderId}-${item.makerId}` },
+        create: {
+          orderId: item.orderId,
+          makerId: item.makerId,
+          carrier: carrier || "other",
+          tracking: trackingNumber,
+          status: "shipped",
+        },
+        update: {
+          carrier: carrier || "other",
+          tracking: trackingNumber,
+          status: "shipped",
+        },
+      })
+
+      // Update order status if all items shipped
+      const unshippedItems = await prisma.orderItem.count({
+        where: { orderId: item.orderId, NOT: { id: orderItemId } },
+      })
+
+      if (unshippedItems === 0) {
+        await prisma.order.update({
+          where: { id: item.orderId },
+          data: { status: "SHIPPED" },
+        })
+      }
+    }
+
+    logger.info("Order item updated by maker", { orderItemId, makerId: maker.id, status })
+  }
+
+  return NextResponse.json({ success: true })
+}

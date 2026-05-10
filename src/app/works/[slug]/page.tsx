@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import Link from "next/link"
 import type { Metadata } from "next"
 import { formatCurrency, formatLeadTime } from "@/lib/utils"
+import { AddToCartButton } from "./add-to-cart-button"
 
 export const dynamic = "force-dynamic"
 
@@ -138,9 +139,7 @@ export default async function WorkPage({ params }: Props) {
                       : "Open edition"}
               </div>
 
-              <button className="w-full mt-4 border border-foreground px-6 py-3 text-sm tracking-wider uppercase hover:bg-foreground hover:text-background transition-colors">
-                Add to cart
-              </button>
+              <AddToCartButton variantId={primaryVariant.id} />
             </div>
 
             {/* Provenance block */}

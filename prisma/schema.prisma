@@ -220,6 +220,7 @@ model WorkVariant {
 
   work       Work        @relation(fields: [workId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
+  cartItems  CartItem[]
 
   @@map("work_variants")
 }
@@ -299,8 +300,35 @@ model Collector {
   orders          Order[]
   commissions     Commission[]
   testimonials    Testimonial[]
+  cart            Cart?
 
   @@map("collectors")
+}
+
+model Cart {
+  id          String   @id @default(cuid())
+  collectorId String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  collector Collector  @relation(fields: [collectorId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id            String   @id @default(cuid())
+  cartId        String
+  workVariantId String
+  quantity      Int      @default(1)
+  createdAt     DateTime @default(now())
+
+  cart    Cart         @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant WorkVariant  @relation(fields: [workVariantId], references: [id])
+
+  @@unique([cartId, workVariantId])
+  @@map("cart_items")
 }
 
 model Follow {

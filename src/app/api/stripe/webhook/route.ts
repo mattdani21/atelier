@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server"
+import { prisma } from "@/lib/prisma"
+import Stripe from "stripe"
+import { logger, businessEvent } from "@/lib/logger"
+import { sendEmail } from "@/lib/email"
+import { OrderConfirmationEmail } from "@/emails/order-confirmation"
+import { formatCurrency, formatLeadTime } from "@/lib/utils"
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: "2025-04-30.basil" as any,
+})
+
+export async function POST(req: Request) {
+  const body = await req.text()
+  const sig = req.headers.get("stripe-signature")!
+
+  let event: Stripe.Event
+
+  try {
+    event = stripe.webhooks.constructEvent(
+      body,
+      sig,
+      process.env.STRIPE_WEBHOOK_SECRET!
+    )
+  } catch (err: any) {
+    logger.error("Stripe webhook signature verification failed", { error: err.message })
+    return NextResponse.json({ error: "Invalid signature" }, { status: 400 })
+  }
+
+  try {
+    switch (event.type) {
+      case "checkout.session.completed": {
+        const session = event.data.object as Stripe.Checkout.Session
+        const orderId = session.metadata?.orderId
+
+        if (orderId) {
+          await prisma.order.update({
+            where: { id: orderId },
+            data: { status: "CONFIRMED" },
+          })
+          businessEvent("order.confirmed", { orderId })
+          logger.info("Order confirmed via Stripe webhook", { orderId })
+
+          // Send confirmation email
+          const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            include: {
+              collector: { include: { user: { select: { email: true } } } },
+              items: {
+                include: {
+                  variant: {
+                    include: {
+                      work: {
+                        include: { maker: { select: { slug: true } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          })
+
+          if (order) {
+            const emailItems = order.items.map((item) => ({
+              title: item.variant?.work.title || "Work",
+              makerName: (item.variant?.work.maker?.slug || "maker").replace(/-/g, " "),
+              price: formatCurrency(item.priceMinor),
+              leadTime: formatLeadTime(item.leadTimeDays),
+            }))
+
+            sendEmail({
+              to: order.collector.user.email,
+              subject: `Order confirmed — ${order.id.slice(-8).toUpperCase()}`,
+              react: OrderConfirmationEmail({
+                orderId: order.id,
+                orderUrl: `${process.env.NEXT_PUBLIC_APP_URL}/orders/${order.id}`,
+                items: emailItems,
+                total: formatCurrency(order.totalMinor),
+              }),
+            }).catch(() => {})
+          }
+        }
+        break
+      }
+
+      case "checkout.session.expired": {
+        const session = event.data.object as Stripe.Checkout.Session
+        const orderId = session.metadata?.orderId
+
+        if (orderId) {
+          await prisma.order.update({
+            where: { id: orderId },
+            data: { status: "CANCELLED" },
+          })
+          logger.info("Order cancelled (session expired)", { orderId })
+        }
+        break
+      }
+
+      case "account.updated": {
+        const account = event.data.object as Stripe.Account
+        if (account.metadata?.makerId && account.charges_enabled) {
+          await prisma.maker.update({
+            where: { id: account.metadata.makerId },
+            data: {
+              stripeOnboarded: true,
+              status: "LIVE",
+            },
+          })
+          businessEvent("maker.stripe_onboarded", { makerId: account.metadata.makerId })
+        }
+        break
+      }
+    }
+  } catch (err: any) {
+    logger.error("Stripe webhook handler error", { error: err.message, eventType: event.type })
+    return NextResponse.json({ error: "Handler error" }, { status: 500 })
+  }
+
+  return NextResponse.json({ received: true })
+}
