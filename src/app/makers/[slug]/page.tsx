@@ -90,6 +90,17 @@ export default async function MakerProfilePage({ params }: Props) {
                 )}
               </div>
 
+              {maker.acceptsCommissions && (
+                <div className="mt-4">
+                  <a
+                    href={`/commissions/new?makerId=${maker.id}`}
+                    className="inline-block border border-border px-5 py-2.5 text-sm tracking-wider uppercase hover:border-foreground hover:bg-surface-raised transition-colors"
+                  >
+                    Request a Commission
+                  </a>
+                </div>
+              )}
+
               {/* Verifications */}
               {maker.verifications.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-4">
