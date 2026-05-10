@@ -48,7 +48,23 @@ export default async function AdminMakersPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
+                  {/* Fee */}
+                  <form
+                    action={async (formData: FormData) => {
+                      "use server"
+                      const feeBps = parseInt(formData.get("feeBps") as string)
+                      const { prisma } = await import("@/lib/prisma")
+                      await prisma.maker.update({ where: { id: maker.id }, data: { platformFeeBps: feeBps } })
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input name="feeBps" type="number" defaultValue={maker.platformFeeBps} min="0" max="5000"
+                      className="w-14 border border-border bg-transparent px-1 py-1 text-xs text-right" />
+                    <span className="text-xs text-muted-foreground">bps</span>
+                    <button type="submit" className="border border-border px-1 py-1 text-xs hover:bg-surface-raised">Set</button>
+                  </form>
+
                   {/* Tier controls */}
                   <form
                     action={async (formData: FormData) => {

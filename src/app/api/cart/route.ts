@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json()
-  const { workVariantId, quantity = 1 } = body
+  const { workVariantId, quantity = 1, forceSingleMaker } = body
 
   if (!workVariantId) {
     return NextResponse.json({ error: "workVariantId required" }, { status: 400 })
@@ -78,12 +78,42 @@ export async function POST(req: Request) {
 
   let cart = await prisma.cart.findUnique({
     where: { collectorId: collector.id },
+    include: {
+      items: {
+        include: {
+          variant: { include: { work: { select: { makerId: true } } } },
+        },
+      },
+    },
   })
 
   if (!cart) {
     cart = await prisma.cart.create({
       data: { collectorId: collector.id },
+      include: { items: { include: { variant: { include: { work: { select: { makerId: true } } } } } } },
     })
+  }
+
+  // P0.1: Single-maker cart constraint — check for cross-maker contamination
+  const cartMakerIds = new Set(
+    cart.items.map((item) => item.variant.work.makerId)
+  )
+
+  if (cartMakerIds.size > 0 && !cartMakerIds.has(variant.work.makerId)) {
+    // Different maker detected
+    if (forceSingleMaker) {
+      // Clear cart and start fresh with this maker's item
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } })
+      cartMakerIds.clear()
+    } else {
+      // Ask the client to confirm by returning a conflict signal
+      return NextResponse.json({
+        conflict: "different_maker",
+        currentMakerId: [...cartMakerIds][0],
+        requestedMakerId: variant.work.makerId,
+        message: "This piece is from a different maker — start a separate order?",
+      }, { status: 409 })
+    }
   }
 
   // Upsert cart item

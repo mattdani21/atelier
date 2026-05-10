@@ -22,6 +22,29 @@ export function AddToCartButton({ variantId }: { variantId: string }) {
         return
       }
 
+      if (res.status === 409) {
+        // P0.1: Different maker — ask user to confirm new order
+        const data = await res.json()
+        if (data.conflict === "different_maker") {
+          const confirmed = window.confirm(data.message)
+          if (confirmed) {
+            // Retry with forceSingleMaker flag
+            const retry = await fetch("/api/cart", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ workVariantId: variantId, quantity: 1, forceSingleMaker: true }),
+            })
+            if (retry.ok) {
+              setAdded(true)
+              setTimeout(() => setAdded(false), 2000)
+              router.refresh()
+            }
+          }
+        }
+        setAdding(false)
+        return
+      }
+
       if (res.ok) {
         setAdded(true)
         setTimeout(() => setAdded(false), 2000)

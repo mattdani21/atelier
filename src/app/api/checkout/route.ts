@@ -26,7 +26,7 @@ export async function POST(req: Request) {
                 include: {
                   work: {
                     include: {
-                      maker: { select: { id: true, slug: true, stripeAccountId: true } },
+                      maker: { select: { id: true, slug: true, stripeAccountId: true, platformFeeBps: true } },
                     },
                   },
                 },
@@ -90,7 +90,9 @@ export async function POST(req: Request) {
     cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/cart?cancelled=true`,
     metadata: { orderId: order.id },
     payment_intent_data: {
-      application_fee_amount: Math.round(totalMinor * 0.12), // 12% platform fee
+      application_fee_amount: Math.round(
+        (totalMinor * (collector.cart.items[0]?.variant.work.maker.platformFeeBps || 1200)) / 10000
+      ),
       transfer_data: {
         destination: collector.cart.items[0]?.variant.work.maker.stripeAccountId || undefined,
       },

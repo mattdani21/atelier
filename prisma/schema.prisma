@@ -107,6 +107,7 @@ model Maker {
   stripeAccountId    String?     // Stripe Connect account ID
   stripeOnboarded    Boolean     @default(false)
   acceptsCommissions Boolean     @default(false)
+  platformFeeBps     Int         @default(1200) // Basis points (1200 = 12%)
   leadTimeBaseDays   Int         @default(14)
   shippingOrigin     String?     // Country code
   createdAt          DateTime    @default(now())
@@ -560,3 +561,12 @@ model Testimonial {
 
   @@map("testimonials")
 }
+
+model ProcessedWebhookEvent {
+  id          String   @id // Stripe event ID
+  type        String
+  processedAt DateTime @default(now())
+
+  @@map("processed_webhook_events")
+}
+

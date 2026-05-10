@@ -29,6 +29,20 @@ export async function POST(req: Request) {
   }
 
   try {
+    // P0.3: Webhook idempotency — prevent double-processing
+    const existing = await prisma.processedWebhookEvent.findUnique({
+      where: { id: event.id },
+    })
+
+    if (existing) {
+      logger.info("Duplicate webhook event skipped", { eventId: event.id, type: event.type })
+      return NextResponse.json({ received: true })
+    }
+
+    await prisma.processedWebhookEvent.create({
+      data: { id: event.id, type: event.type },
+    })
+
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session
