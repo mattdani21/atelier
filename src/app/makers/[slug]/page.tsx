@@ -38,6 +38,12 @@ export default async function MakerProfilePage({ params }: Props) {
         orderBy: { publishedAt: "desc" },
       },
       _count: { select: { works: true, followers: true } },
+      testimonials: {
+        where: { moderated: true, displayed: true },
+        include: { collector: { select: { publicHandle: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+      },
     },
   })
 
@@ -176,6 +182,27 @@ export default async function MakerProfilePage({ params }: Props) {
           </div>
         )}
       </section>
+
+      {/* Testimonials */}
+      {maker.testimonials?.length > 0 && (
+        <section className="border-t border-border">
+          <div className="mx-auto max-w-3xl px-6 py-16">
+            <h2 className="text-2xl mb-6">From Collectors</h2>
+            <div className="space-y-6">
+              {maker.testimonials.map((t: any) => (
+                <div key={t.id} className="border-l-2 border-border pl-6">
+                  <p className="text-muted-foreground leading-relaxed italic">
+                    &ldquo;{t.body}&rdquo;
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-2">
+                    — {t.collector.publicHandle || "A collector"}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Navigation back */}
       <div className="mx-auto max-w-5xl px-6 pb-16">

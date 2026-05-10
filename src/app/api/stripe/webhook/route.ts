@@ -5,6 +5,7 @@ import { logger, businessEvent } from "@/lib/logger"
 import { sendEmail } from "@/lib/email"
 import { OrderConfirmationEmail } from "@/emails/order-confirmation"
 import { formatCurrency, formatLeadTime } from "@/lib/utils"
+import { evaluateMakerTier } from "@/lib/tiers"
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-04-30.basil" as any,
@@ -78,6 +79,12 @@ export async function POST(req: Request) {
                 total: formatCurrency(order.totalMinor),
               }),
             }).catch(() => {})
+
+            // Evaluate maker tiers after order confirmation
+            const makerIds = order.items.map((i) => i.makerId)
+            for (const mid of [...new Set(makerIds)]) {
+              evaluateMakerTier(mid).catch(() => {})
+            }
           }
         }
         break

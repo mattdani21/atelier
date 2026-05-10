@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { evaluateMakerTier } from "@/lib/tiers"
+import { generateProvenanceCertificate } from "@/lib/provenance"
 
 export async function GET(
   req: Request,
@@ -106,6 +108,14 @@ export async function PATCH(
     }
 
     logger.info("Order item updated by maker", { orderItemId, makerId: maker.id, status })
+
+    // Generate provenance certificate when item is marked shipped
+    if (status === "SHIPPED" || trackingNumber) {
+      generateProvenanceCertificate(orderItemId).catch(() => {})
+    }
+
+    // Evaluate tier after shipping
+    evaluateMakerTier(maker.id).catch(() => {})
   }
 
   return NextResponse.json({ success: true })
