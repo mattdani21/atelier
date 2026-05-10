@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* ─── Atelier Design Tokens ────────────────────────────
+   Spec §9: premium editorial aesthetic, restrained, typography-led.
+   Base: off-white, deep ink, single accent for editorial moments.
+*/
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* ── Brand ── */
+  --color-base: #FAFAF7;
+  --color-ink: #1A1A1A;
+  --color-accent: #8B5E3C;       /* Warm brass/leather tone */
+  --color-accent-subtle: #F5EDE4; /* Accent tint for backgrounds */
+
+  /* ── Surfaces ── */
+  --color-surface: #FFFFFF;
+  --color-surface-raised: #F5F3F0;
+  --color-border: #E8E4DF;
+
+  /* ── Text ── */
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #6B6762;
+  --color-text-tertiary: #9E9A95;
+  --color-text-inverse: #FAFAF7;
+
+  /* ── Spacing scale (editorial — generous) ── */
+  --space-section: 6rem;
+  --space-block: 3rem;
+  --space-gutter: 2rem;
+
+  /* ── Type ── */
+  --font-serif: "Instrument Serif", "Georgia", serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  /* ── Radii ── */
+  --radius: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+
+  /* ── Shadows (subtle, no glow) ── */
+  --shadow-elevated: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.dark {
+  --color-base: #1A1A1A;
+  --color-ink: #FAFAF7;
+  --color-accent: #C49A6C;
+  --color-accent-subtle: #2A2520;
+  --color-surface: #24221E;
+  --color-surface-raised: #2E2B26;
+  --color-border: #3A3631;
+  --color-text-primary: #FAFAF7;
+  --color-text-secondary: #9E9A95;
+  --color-text-tertiary: #6B6762;
+  --color-text-inverse: #1A1A1A;
+  --shadow-elevated: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+@theme inline {
+  --color-background: var(--color-base);
+  --color-foreground: var(--color-text-primary);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-text-primary);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-text-primary);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-text-inverse);
+  --color-secondary: var(--color-surface-raised);
+  --color-secondary-foreground: var(--color-text-secondary);
+  --color-muted: var(--color-surface-raised);
+  --color-muted-foreground: var(--color-text-tertiary);
+  --color-accent: var(--color-accent);
+  --color-accent-foreground: var(--color-text-inverse);
+  --color-destructive: #C4443A;
+  --color-border: var(--color-border);
+  --color-input: var(--color-border);
+  --color-ring: var(--color-accent);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+}
+
+/* ── Base ── */
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--color-base);
+  color: var(--color-text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Editorial serif for headings */
+h1, h2, h3, .editorial {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+/* UI uses Inter */
+button, input, select, textarea, .ui {
+  font-family: var(--font-sans);
+}
+
+/* Image treatment */
+img.object-image {
+  transition: opacity 0.5s ease;
+}
+img.object-image.loading {
+  opacity: 0;
+}
