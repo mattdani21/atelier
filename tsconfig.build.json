@@ -6,6 +6,9 @@
   "exclude": [
     "node_modules",
     ".next",
-    "src/generated"
+    "src/generated",
+    "e2e",
+    "playwright.config.ts",
+    "prisma/seed-staging.ts"
   ]
 }

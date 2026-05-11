@@ -5,11 +5,21 @@ import { submitApplicationSchema } from "@/lib/validators/application"
 import { logger, businessEvent } from "@/lib/logger"
 import { sendEmail } from "@/lib/email"
 import { ApplicationReceivedEmail } from "@/emails/application-received"
+import { RateLimiters } from "@/lib/rate-limiter"
 
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  // ── P2.1: Rate limiting — 3 applications per day ───────────
+  const rateCheck = await RateLimiters.applicationSubmit(session.user.id)
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: "Too many applications. Please wait before submitting again." },
+      { status: 429, headers: { "Retry-After": String(rateCheck.retryAfterSeconds) } }
+    )
   }
 
   const body = await req.json()

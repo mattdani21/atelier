@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { updateWorkSchema } from "@/lib/validators/work"
-import { logger } from "@/lib/logger"
+import { checkListingStandards, hasAdminOverride } from "@/lib/listing-standards"
+import { logger, businessEvent } from "@/lib/logger"
 
 export async function GET(
   req: Request,
@@ -38,9 +39,17 @@ export async function PATCH(
 
   const { slug } = await params
   const maker = await prisma.maker.findUnique({ where: { userId: session.user.id } })
-  if (!maker) return NextResponse.json({ error: "Not a maker" }, { status: 403 })
+  const isAdmin = session.user.role === "ADMIN"
 
-  const work = await prisma.work.findFirst({ where: { slug, makerId: maker.id } })
+  // Allow admins to edit any work; makers can only edit their own
+  let work
+  if (isAdmin) {
+    work = await prisma.work.findFirst({ where: { slug } })
+  } else {
+    if (!maker) return NextResponse.json({ error: "Not a maker" }, { status: 403 })
+    work = await prisma.work.findFirst({ where: { slug, makerId: maker.id } })
+  }
+
   if (!work) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
   const body = await req.json()
@@ -49,17 +58,61 @@ export async function PATCH(
     return NextResponse.json({ error: "Validation failed", details: parsed.error.flatten() }, { status: 400 })
   }
 
+  // ── P1.5: Listing standards enforcement ────────────────────
+  const isPublishing = parsed.data.status === "PUBLISHED" && work.status !== "PUBLISHED"
+
+  if (isPublishing) {
+    // Check listing standards
+    const report = await checkListingStandards(work.id)
+
+    // Check for admin override (P1.5 clause 3)
+    let adminOverride = false
+    let overrideReason: string | undefined
+
+    if (!report.canPublish) {
+      const override = await hasAdminOverride(work.id)
+      if (override.overridden) {
+        adminOverride = true
+        overrideReason = override.reason
+      }
+    }
+
+    if (!report.canPublish && !adminOverride) {
+      return NextResponse.json(
+        {
+          error: "Listing standards not met",
+          standards: report,
+        },
+        { status: 422 }
+      )
+    }
+
+    // If admin override was used, log that we're publishing despite failures
+    if (adminOverride) {
+      logger.info("Work published with admin override", {
+        workId: work.id,
+        reason: overrideReason,
+      })
+    }
+  }
+
   const updated = await prisma.work.update({
     where: { id: work.id },
     data: {
       ...parsed.data,
-      publishedAt: parsed.data.status === "PUBLISHED" && work.status !== "PUBLISHED" ? new Date() : undefined,
+      publishedAt: isPublishing ? new Date() : work.publishedAt,
     },
   })
 
-  if (parsed.data.status === "PUBLISHED" && work.status !== "PUBLISHED") {
-    logger.info("Work published", { workId: work.id, makerId: maker.id })
+  if (isPublishing) {
+    businessEvent("work.published", { workId: work.id, makerId: work.makerId })
+    logger.info("Work published", { workId: work.id, makerId: maker?.id || work.makerId })
   }
 
-  return NextResponse.json({ work: updated })
+  return NextResponse.json({
+    work: updated,
+    standards: isPublishing
+      ? await checkListingStandards(work.id)
+      : undefined,
+  })
 }

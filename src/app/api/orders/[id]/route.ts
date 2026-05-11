@@ -111,7 +111,65 @@ export async function PATCH(
 
     // Generate provenance certificate when item is marked shipped
     if (status === "SHIPPED" || trackingNumber) {
-      generateProvenanceCertificate(orderItemId).catch(() => {})
+      generateProvenanceCertificate(orderItemId)
+        .then(async (cert) => {
+          if (!cert) return
+
+          // Upload PDF to storage
+          const { uploadBuffer } = await import("@/lib/storage")
+          const pdfUrl = await uploadBuffer(
+            "certificate",
+            cert.buffer,
+            `cert-${cert.hash}.pdf`,
+            "application/pdf"
+          )
+
+          // Update certificate with PDF URL
+          const certRecord = await prisma.provenanceCertificate.findFirst({
+            where: { hash: cert.hash },
+          })
+          if (certRecord) {
+            await prisma.provenanceCertificate.update({
+              where: { id: certRecord.id },
+              data: { pdfUrl },
+            })
+          }
+
+          // Email the collector
+          const order = await prisma.order.findUnique({
+            where: { id: item.orderId },
+            include: {
+              collector: { include: { user: { select: { email: true } } } },
+            },
+          })
+
+          if (order?.collector?.user?.email) {
+            const { sendEmail } = await import("@/lib/email")
+            const { CertificateEmail } = await import("@/emails/certificate")
+            const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+
+            sendEmail({
+              to: order.collector.user.email,
+              subject: `Your Certificate of Provenance — ${cert.workTitle}`,
+              react: CertificateEmail({
+                workTitle: cert.workTitle,
+                makerName: cert.makerName,
+                editionNumber: cert.editionNumber,
+                verifyUrl: `${appUrl}/verify/${cert.hash}`,
+                pdfUrl,
+              }),
+            }).catch(() => {})
+
+            logger.info("Certificate email queued", {
+              orderId: item.orderId,
+              certificationHash: cert.hash,
+              collectorEmail: order.collector.user.email,
+            })
+          }
+        })
+        .catch((err) => {
+          logger.error("Certificate generation failed", { orderItemId, error: String(err) })
+        })
     }
 
     // Evaluate tier after shipping

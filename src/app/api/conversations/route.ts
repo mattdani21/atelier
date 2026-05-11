@@ -2,11 +2,21 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { RateLimiters } from "@/lib/rate-limiter"
 
 // POST — open a new conversation (scoped to a work or commission)
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+  // ── P2.1: Rate limiting — 5 conversations per hour ─────────
+  const rateCheck = await RateLimiters.conversationCreate(session.user.id)
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: "Too many conversations", retryAfterSeconds: rateCheck.retryAfterSeconds },
+      { status: 429, headers: { "Retry-After": String(rateCheck.retryAfterSeconds) } }
+    )
+  }
 
   const body = await req.json()
   const { scopeKind, scopeId, message } = body

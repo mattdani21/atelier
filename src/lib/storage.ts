@@ -12,7 +12,7 @@ import { writeFile, mkdir } from "fs/promises"
 import { join } from "path"
 import { logger } from "@/lib/logger"
 
-type UploadTarget = "maker-portrait" | "workshop-photo" | "work-media" | "application-sample"
+type UploadTarget = "maker-portrait" | "workshop-photo" | "work-media" | "application-sample" | "certificate"
 
 interface SignedUpload {
   uploadUrl: string        // URL to PUT the file to
@@ -151,5 +151,68 @@ async function verifyGcsUpload(publicUrl: string): Promise<boolean> {
     return exists
   } catch {
     return false
+  }
+}
+
+// ─── Direct buffer upload ────────────────────────────────────
+
+/**
+ * Upload a buffer directly to storage (used for server-generated files
+ * like provenance certificate PDFs). Returns the public URL.
+ *
+ * In local mode, writes to public/uploads/. In GCS mode, uploads to bucket.
+ */
+export async function uploadBuffer(
+  target: UploadTarget,
+  buffer: Buffer,
+  fileName: string,
+  contentType: string,
+): Promise<string> {
+  const provider = process.env.STORAGE_PROVIDER || "local"
+
+  if (provider === "gcs") {
+    return uploadBufferToGcs(target, buffer, fileName, contentType)
+  }
+
+  return uploadBufferLocal(target, buffer, fileName)
+}
+
+async function uploadBufferLocal(
+  target: UploadTarget,
+  buffer: Buffer,
+  fileName: string,
+): Promise<string> {
+  const dir = join(process.cwd(), "public", "uploads", target)
+  await mkdir(dir, { recursive: true })
+  const filePath = join(dir, fileName)
+  await writeFile(filePath, buffer)
+
+  const key = `uploads/${target}/${fileName}`
+  const publicUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/${key}`
+  logger.info("Buffer uploaded (local)", { target, fileName, size: buffer.length })
+  return publicUrl
+}
+
+async function uploadBufferToGcs(
+  target: UploadTarget,
+  buffer: Buffer,
+  fileName: string,
+  contentType: string,
+): Promise<string> {
+  try {
+    const { Storage } = await import("@google-cloud/storage")
+    const storage = new Storage()
+    const bucketName = process.env.GCS_BUCKET!
+    const bucket = storage.bucket(bucketName)
+    const key = `${target}/${fileName}`
+
+    await bucket.file(key).save(buffer, { contentType })
+
+    const publicUrl = `https://storage.googleapis.com/${bucketName}/${key}`
+    logger.info("Buffer uploaded (GCS)", { target, fileName, size: buffer.length })
+    return publicUrl
+  } catch {
+    logger.warn("GCS upload failed, falling back to local", { target, fileName })
+    return uploadBufferLocal(target, buffer, fileName)
   }
 }

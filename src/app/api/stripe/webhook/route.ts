@@ -132,6 +132,29 @@ export async function POST(req: Request) {
         }
         break
       }
+
+      case "charge.refunded": {
+        // Handle refunds initiated from Stripe dashboard (outside Atelier admin)
+        const charge = event.data.object as Stripe.Charge
+        const orderId = charge.metadata?.orderId
+
+        if (orderId) {
+          await prisma.order.update({
+            where: { id: orderId },
+            data: { status: "CANCELLED" },
+          })
+          businessEvent("order.refunded", {
+            orderId,
+            amountRefunded: charge.amount_refunded,
+            stripeChargeId: charge.id,
+          })
+          logger.info("Order refunded via Stripe", {
+            orderId,
+            amountRefunded: charge.amount_refunded,
+          })
+        }
+        break
+      }
     }
   } catch (err: any) {
     logger.error("Stripe webhook handler error", { error: err.message, eventType: event.type })

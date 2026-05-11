@@ -121,6 +121,7 @@ model Maker {
   testimonials   Testimonial[]
   orderItems     OrderItem[]
   commissions    Commission[]
+  stories        Story[]
 
   @@map("makers")
 }
@@ -245,14 +246,15 @@ enum MediaKind {
 }
 
 model WorkMedia {
-  id       String    @id @default(cuid())
-  workId   String
-  kind     MediaKind @default(PHOTO)
-  url      String
-  width    Int?
-  height   Int?
-  position Int       @default(0) // Ordering in gallery
-  altText  String?
+  id               String    @id @default(cuid())
+  workId           String
+  kind             MediaKind @default(PHOTO)
+  url              String
+  width            Int?
+  height           Int?
+  position         Int       @default(0) // Ordering in gallery
+  altText          String?
+  moderationStatus String    @default("unchecked") // P2.3: unchecked|clean|flagged|blocked
 
   work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
 
@@ -301,6 +303,7 @@ model Collector {
   orders          Order[]
   commissions     Commission[]
   testimonials    Testimonial[]
+  savedSearches   SavedSearch[]
   cart            Cart?
 
   @@map("collectors")
@@ -462,6 +465,7 @@ model Conversation {
   scopeKind  ConversationScope
   scopeId    String            // workId or commissionId
   openedById String
+  offenseCount Int             @default(0) // P2.2: off-platform contact strikes (0-3)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
@@ -475,6 +479,7 @@ model Message {
   conversationId String
   senderId       String   // userId
   body           String
+  flagged        Boolean  @default(false) // P2.2: flagged for off-platform contact
   createdAt      DateTime @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -524,6 +529,8 @@ model Story {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  maker Maker? @relation(fields: [makerId], references: [id])
+
   @@map("stories")
 }
 
@@ -568,5 +575,82 @@ model ProcessedWebhookEvent {
   processedAt DateTime @default(now())
 
   @@map("processed_webhook_events")
+}
+
+// ─── Analytics ───────────────────────────────────────────────
+
+model PageView {
+  id        String   @id @default(cuid())
+  path      String
+  workId    String?  // Null for non-work pages
+  makerId   String?  // Denormalized for faster aggregation
+  referrer  String?
+  createdAt DateTime @default(now())
+
+  @@index([workId])
+  @@index([makerId, createdAt])
+  @@map("page_views")
+}
+
+model MakerAnalyticsDaily {
+  id           String   @id @default(cuid())
+  makerId      String
+  date         DateTime @db.Date
+  views        Int      @default(0)
+  uniqueVisitors Int     @default(0)
+  follows      Int      @default(0)
+  orders       Int      @default(0)
+  revenueMinor Int      @default(0)
+  conversionRate Float  @default(0) // orders / views
+
+  @@unique([makerId, date])
+  @@index([makerId])
+  @@map("maker_analytics_daily")
+}
+
+// ─── Saved Searches ──────────────────────────────────────────
+
+model SavedSearch {
+  id          String   @id @default(cuid())
+  collectorId String
+  query       String   // Search query text
+  filters     Json     // { craft, region, material, priceMin, priceMax }
+  notifyEmail Boolean  @default(true)
+  lastNotifiedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  collector Collector @relation(fields: [collectorId], references: [id], onDelete: Cascade)
+
+  @@index([collectorId])
+  @@map("saved_searches")
+}
+
+// ─── Rate Limiting ───────────────────────────────────────────
+
+model RateLimitBucket {
+  key        String   @id
+  tokens     Int      @default(0)
+  lastRefill DateTime @default(now())
+  maxTokens  Int
+  refillRate Float    // Tokens per hour
+
+  @@map("rate_limit_buckets")
+}
+
+// ─── Audit Log ───────────────────────────────────────────────
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorId       String   // userId who performed the action
+  action        String   // e.g. "standards.override", "tier.set", "maker.admitted"
+  targetType    String   // e.g. "work", "maker", "commission"
+  targetId      String   // ID of the affected entity
+  justification String?  // Admin's reason for the action
+  metadata      Json?    // Optional extra context (old/new values, etc.)
+  createdAt     DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorId])
+  @@map("audit_logs")
 }
 
