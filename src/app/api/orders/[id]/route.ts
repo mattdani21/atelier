@@ -65,16 +65,24 @@ export async function PATCH(
       return NextResponse.json({ error: "Not your order item" }, { status: 403 })
     }
 
-    const update: any = {}
-    if (status) update.status = status
+    // OrderItem has no `status` field — status lives on Order
+    // Progress photo tracking
     if (progressPhotoUrl) {
-      update.progressPhotos = [...(item.progressPhotos || []), progressPhotoUrl]
+      await prisma.orderItem.update({
+        where: { id: orderItemId },
+        data: {
+          progressPhotos: [...(item.progressPhotos || []), progressPhotoUrl],
+        },
+      })
     }
 
-    await prisma.orderItem.update({
-      where: { id: orderItemId },
-      data: update,
-    })
+    // If maker sets status to IN_PROGRESS, update the order
+    if (status === "IN_PROGRESS") {
+      await prisma.order.update({
+        where: { id: item.orderId },
+        data: { status: "IN_PROGRESS" },
+      })
+    }
 
     // If shipping, create or update shipment
     if (trackingNumber) {

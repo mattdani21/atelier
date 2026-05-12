@@ -18,23 +18,32 @@ const MAKER: TestUser = {
   id: "e2e_maker", email: "maker@atelier.test", name: "E2E Maker", role: "MAKER",
 }
 
+let makerId: string
 let declinedCommissionId: string
 
 test.describe("Commission Failure Modes", () => {
   test("a) Maker declines a brief", async ({ page }) => {
-    await authenticateAs(page.context(), COLLECTOR)
+    // Ensure maker record exists with commissions enabled
+    await authenticateAs(page.context(), MAKER)
 
-    // Get maker
-    const makerRes = await page.request.get(`${BASE}/api/makers/e2e_maker`, {
+    // Find maker via works API
+    await authenticateAs(page.context(), COLLECTOR)
+    const worksRes = await page.request.get(`${BASE}/api/works`, {
       headers: { Cookie: await getAuthCookieHeader(COLLECTOR) },
     })
-    const { maker } = await makerRes.json()
+    const worksBody = await worksRes.json()
+    const vase = worksBody.works?.find((w: any) => w.slug === "test-ceramic-vase")
+    if (!vase) {
+      test.skip(true, "No test work found")
+      return
+    }
+    makerId = vase.makerId
 
     // Submit brief
     const submitRes = await page.request.post(`${BASE}/api/commissions`, {
       headers: { Cookie: await getAuthCookieHeader(COLLECTOR), "Content-Type": "application/json" },
       data: {
-        makerId: maker.id,
+        makerId,
         brief: "Can you make a life-size bronze elephant? Budget: $50.",
         referenceUrls: [],
         budgetBand: "0-100",
@@ -61,8 +70,7 @@ test.describe("Commission Failure Modes", () => {
   test("b) Invalid state transitions are rejected", async ({ page }) => {
     await authenticateAs(page.context(), MAKER)
 
-    // Try to propose on a SUBMITTED commission that doesn't belong to maker
-    // (this tests authorization, not state machine)
+    // Try to propose on a non-existent commission
     const res = await page.request.patch(`${BASE}/api/commissions/nonexistent-id`, {
       headers: { Cookie: await getAuthCookieHeader(MAKER), "Content-Type": "application/json" },
       data: { action: "propose", totalMinor: 1000, milestones: [] },

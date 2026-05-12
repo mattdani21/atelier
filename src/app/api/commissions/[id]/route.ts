@@ -36,11 +36,21 @@ export async function PATCH(
   const body = await req.json()
   const { action } = body // "propose" | "accept" | "decline" | "complete"
 
-  const maker = await prisma.maker.findUnique({ where: { userId: session.user.id } })
-  if (!maker) return NextResponse.json({ error: "Not a maker" }, { status: 403 })
+  // Collectors can accept; makers do everything else
+  const isCollectorAction = action === "accept"
+  const maker = isCollectorAction ? null : await prisma.maker.findUnique({ where: { userId: session.user.id } })
+  if (!isCollectorAction && !maker) return NextResponse.json({ error: "Not a maker" }, { status: 403 })
 
   const commission = await prisma.commission.findUnique({ where: { id } })
-  if (!commission || commission.makerId !== maker.id) {
+  if (!commission) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+  // Collectors can only accept their own commissions
+  if (isCollectorAction) {
+    const collector = await prisma.collector.findUnique({ where: { userId: session.user.id } })
+    if (!collector || commission.collectorId !== collector.id) {
+      return NextResponse.json({ error: "Not your commission" }, { status: 403 })
+    }
+  } else if (commission.makerId !== maker!.id) {
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
@@ -93,7 +103,7 @@ export async function PATCH(
   })
 
   if (event) {
-    businessEvent(event, { commissionId: id, makerId: maker.id })
+    businessEvent(event, { commissionId: id, makerId: maker?.id || commission.makerId })
   }
 
   logger.info(`Commission ${action}`, { commissionId: id })

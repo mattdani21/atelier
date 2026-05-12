@@ -9,6 +9,7 @@
  */
 import { NextResponse } from "next/server"
 import { encode } from "@auth/core/jwt"
+import { prisma } from "@/lib/prisma"
 
 interface TestUserRequest {
   id: string
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing id, email, or role" }, { status: 400 })
   }
 
+  // Upsert User + role-specific records so API routes find them
+  await ensureTestUser(body)
+
   const token = await encode({
     token: {
       sub: body.id,
@@ -53,4 +57,42 @@ export async function POST(req: Request) {
       path: "/",
     },
   })
+}
+
+async function ensureTestUser(user: TestUserRequest) {
+  await prisma.user.upsert({
+    where: { id: user.id },
+    create: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    },
+    update: { role: user.role, name: user.name },
+  })
+
+  if (user.role === "MAKER") {
+    await prisma.maker.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+        slug: user.id, // use test id as slug
+        acceptsCommissions: true,
+        region: "US",
+        tier: "ESTABLISHED",
+        bio: "E2E test maker",
+      },
+      update: { acceptsCommissions: true },
+    })
+  }
+
+  if (user.role === "COLLECTOR") {
+    await prisma.collector.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+      },
+      update: {},
+    })
+  }
 }
