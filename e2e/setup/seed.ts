@@ -6,7 +6,7 @@
  * The script reads DATABASE_URL from the environment and pushes the schema
  * (idempotent, via db push) before seeding if --push is passed.
  */
-import { PrismaClient } from "@prisma/client"
+import { PrismaClient } from "../../src/generated/prisma/client"
 
 const prisma = new PrismaClient()
 

@@ -212,7 +212,7 @@ model WorkVariant {
   id           String  @id @default(cuid())
   workId       String
   sku          String?
-  attributes   Json    // { size, finish, etc. }
+  attributes   Json?   // { size, finish, etc. }
   priceMinor   Int     // Price in minor currency units (cents)
   currency     String  @default("USD")
   stock        Int     @default(0)
