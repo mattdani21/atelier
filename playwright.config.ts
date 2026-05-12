@@ -25,9 +25,11 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: "true",           // Server already running — skip auto-start
+    command: "npm run dev",
     url: `${BASE_URL}/api/works`,
-    reuseExistingServer: true,
-    timeout: 5_000,
+    reuseExistingServer: !process.env.CI,
+    timeout: 30_000,
+    stdout: "pipe",
+    stderr: "pipe",
   },
 })
