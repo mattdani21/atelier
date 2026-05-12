@@ -47,22 +47,25 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   const session = await getSession()
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
 
-  const maker = await prisma.maker.findUnique({ where: { userId: session.user.id } })
-  if (!maker) {
-    return NextResponse.json({ error: "Not a maker" }, { status: 403 })
-  }
+  // Browse: return published works (any authenticated user, including collectors)
+  // Makers see their own works; collectors/admins see all published works
+  const maker = session?.user
+    ? await prisma.maker.findUnique({ where: { userId: session.user.id } })
+    : null
+
+  const where = maker
+    ? { makerId: maker.id }  // Maker dashboard: all their works
+    : { status: "PUBLISHED" as const }  // Browse: only published works
 
   const works = await prisma.work.findMany({
-    where: { makerId: maker.id },
+    where,
     include: {
-      variants: true,
+      maker: { select: { id: true, slug: true, region: true, craftCategory: true } },
+      variants: { select: { id: true, priceMinor: true, currency: true, stock: true } },
       media: { orderBy: { position: "asc" }, take: 1 },
     },
-    orderBy: { updatedAt: "desc" },
+    orderBy: { publishedAt: "desc" },
   })
 
   return NextResponse.json({ works })
