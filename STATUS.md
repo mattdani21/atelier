@@ -15,7 +15,7 @@
 
 | Item | Status | Notes |
 |------|--------|-------|
-| P1.1 E2E money path tests | ✅ Code complete | 22 tests across 5 files (purchase, purchase failures, commission, commission failures, multi-maker cart). Parse clean. **Need staging DB + CI secrets to execute** |
+| P1.1 E2E money path tests | ✅ Code complete | 22 tests across 5 files parse clean. 1/22 pass locally (webhook idempotency). **Auth helper needs debugging** — JWE encryption cookies rejected by server, all authenticated endpoints return 401. Fix `e2e/setup/auth.ts` to match Auth.js v5 JWT session format |
 | P1.2 PDF provenance certs | ✅ Verified | Certificate generated on shipment (orders/[id]/route.ts L113), pdf-lib A4 template, QR codes, uploaded to GCS, collector emailed with `/verify/[hash]` link |
 | P1.3 Real services | 📋 Awaiting Matt | Provisioning guide at `docs/P1.3-provisioning.md` with exact gcloud/console commands for all 7 services |
 | P1.4 Refund flow | ✅ Verified | Admin refund route with Stripe reversal + Connect transfer reversal, certificate voiding, audit logging. Emails both collector and all involved makers. Refund policy component shown at checkout |
