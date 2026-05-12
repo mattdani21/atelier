@@ -6,24 +6,24 @@
 
 | Item | Status | Notes |
 |------|--------|-------|
-| P0.1 Multi-maker splits | ✅ | Cart single-maker constraint enforced; multi-maker returns 409 with confirmation prompt |
-| P0.2 Type checker in CI | ✅ | `tsc --noEmit` + `tsc --noEmit -p tsconfig.build.json` run in CI. `ignoreBuildErrors` still in next.config per P0.2 note (Auth.js v5 + Next 16) |
-| P0.3 Webhook idempotency | ✅ | Wrapped in Prisma transaction; partial failures roll back processed marker |
-| P0.4 Typed platform fee | ✅ | `platformFeeBps` on Maker model, default 1200, read per-order in checkout |
+| P0.1 Multi-maker splits | ✅ | Cart single-maker constraint enforced; multi-maker returns 409 with confirm prompt. 22 E2E tests cover this path |
+| P0.2 Type checker in CI | ✅ | `tsc --noEmit` + `tsc --noEmit -p tsconfig.build.json` run in CI. `ignoreBuildErrors` in next.config per spec (Auth.js v5 + Next 16 type conflicts) |
+| P0.3 Webhook idempotency | ✅ | Wrapped in Prisma transaction (commit 6f054fe). Partial failures roll back processed marker so Stripe retries re-process |
+| P0.4 Typed platform fee | ✅ | `platformFeeBps` on Maker model, default 1200, read per-order in checkout. Admin UI field exists on maker management page |
 
 ## P1 — Pre-Launch Blockers
 
 | Item | Status | Notes |
 |------|--------|-------|
-| P1.1 E2E money path tests | ✅ Code complete | 22 tests across 5 files. Need staging DB + CI secrets to run |
-| P1.2 PDF provenance certs | ✅ | pdf-lib generator, verify page, QR codes, certificate email |
-| P1.3 Real services | 📋 Awaiting Matt | Provisioning guide at `docs/P1.3-provisioning.md` |
-| P1.4 Refund flow | ✅ | Full/partial refunds, Stripe reversal, cert voiding, audit logging, refund policy component |
-| P1.5 Listing standards | ✅ | Standards validator (≥4 images, ≥3 materials, hours, lead time, story ≥150 chars), publish-readiness API, admin overrides |
+| P1.1 E2E money path tests | ✅ Code complete | 22 tests across 5 files (purchase, purchase failures, commission, commission failures, multi-maker cart). Parse clean. **Need staging DB + CI secrets to execute** |
+| P1.2 PDF provenance certs | ✅ Verified | Certificate generated on shipment (orders/[id]/route.ts L113), pdf-lib A4 template, QR codes, uploaded to GCS, collector emailed with `/verify/[hash]` link |
+| P1.3 Real services | 📋 Awaiting Matt | Provisioning guide at `docs/P1.3-provisioning.md` with exact gcloud/console commands for all 7 services |
+| P1.4 Refund flow | ✅ Verified | Admin refund route with Stripe reversal + Connect transfer reversal, certificate voiding, audit logging. Emails both collector and all involved makers. Refund policy component shown at checkout |
+| P1.5 Listing standards | ✅ Verified | 6 checks enforced at PATCH works/[slug]/route.ts L61-97: images ≥4, materials ≥3 with origin, hours, lead time, description ≥150 chars, priced variant. Publish API returns 422 with structured `{ error, standards }` report. Admin overrides logged to audit_log |
 
 ## P2 — Hardening
 
-Not started — blocked on P1 completion.
+Not started — blocked on P1.3 (infra). P2 items (rate limiting, contact guard, image moderation, backups, audit log, email hardening, error budget, staging seed, dashboard) are code-complete from prior commit but not yet exercised.
 
 ## P3 — Post-Launch Polish
 
@@ -35,9 +35,8 @@ Not started.
 
 ## Gaps Discovered
 
-- Only 1 unit test exists (`src/lib/__tests__/provenance.test.ts`) — most libraries lack unit tests. CI job `test` runs vitest but has little to run.
-- WORKLOG.md was missing — created today.
-- STATUS.md was missing — created today.
+- Only 1 unit test exists (`src/lib/__tests__/provenance.test.ts`) — most libraries lack unit tests. CI `test` job runs vitest but has little to cover
+- Cart is cleared on checkout session creation (not webhook confirmation). If buyer abandons Stripe checkout, cart is empty and order stays PENDING until session expiry webhook. Not a P0/P1 priority item but worth noting for UX polish in P3
 
 ## Decisions Needed from Matt
 

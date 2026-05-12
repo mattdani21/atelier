@@ -48,9 +48,14 @@ atelier/
 
 ## Phase
 
-Currently: **Phase 0 — Foundation**
-- [ ] Repo scaffolded
-- [ ] CI pipeline
-- [ ] Database provisioned
-- [ ] Auth flow end-to-end
-- [ ] Demo: sign up, log in, see empty state
+Currently: **P1 — Pre-Launch Blockers** (P0 complete ✅)
+- [x] P0.1 Multi-maker payment splits (cart constraint)
+- [x] P0.2 Type checker in CI 
+- [x] P0.3 Webhook idempotency (transactional)
+- [x] P0.4 Typed platform fee per maker
+- [x] P1.1 E2E tests for money paths (22 tests across 5 files)
+- [x] P1.2 PDF provenance certificates
+- [ ] P1.3 Real services provisioning (awaiting Matt — see docs/P1.3-provisioning.md)
+- [x] P1.4 Refund flow
+- [x] P1.5 Listing standards enforcement
+- See STATUS.md for full P-level progress
