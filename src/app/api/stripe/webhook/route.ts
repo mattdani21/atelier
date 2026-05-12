@@ -28,132 +28,144 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 })
   }
 
+  // P0.3: Webhook idempotency — prevent double-processing
+  const existing = await prisma.processedWebhookEvent.findUnique({
+    where: { id: event.id },
+  })
+
+  if (existing) {
+    logger.info("Duplicate webhook event skipped", { eventId: event.id, type: event.type })
+    return NextResponse.json({ received: true })
+  }
+
+  // Wrap idempotency marker + side effects in a single transaction.
+  // If side effects fail, the marker is rolled back so Stripe retries can re-process.
   try {
-    // P0.3: Webhook idempotency — prevent double-processing
-    const existing = await prisma.processedWebhookEvent.findUnique({
-      where: { id: event.id },
+    await prisma.$transaction(async (tx) => {
+      // 1. Insert idempotency marker
+      await tx.processedWebhookEvent.create({
+        data: { id: event.id, type: event.type },
+      })
+
+      // 2. Process side effects
+      switch (event.type) {
+        case "checkout.session.completed": {
+          const session = event.data.object as Stripe.Checkout.Session
+          const orderId = session.metadata?.orderId
+
+          if (orderId) {
+            await tx.order.update({
+              where: { id: orderId },
+              data: { status: "CONFIRMED" },
+            })
+            businessEvent("order.confirmed", { orderId })
+            logger.info("Order confirmed via Stripe webhook", { orderId })
+          }
+          break
+        }
+
+        case "checkout.session.expired": {
+          const session = event.data.object as Stripe.Checkout.Session
+          const orderId = session.metadata?.orderId
+
+          if (orderId) {
+            await tx.order.update({
+              where: { id: orderId },
+              data: { status: "CANCELLED" },
+            })
+            logger.info("Order cancelled (session expired)", { orderId })
+          }
+          break
+        }
+
+        case "account.updated": {
+          const account = event.data.object as Stripe.Account
+          if (account.metadata?.makerId && account.charges_enabled) {
+            await tx.maker.update({
+              where: { id: account.metadata.makerId },
+              data: {
+                stripeOnboarded: true,
+                status: "LIVE",
+              },
+            })
+            businessEvent("maker.stripe_onboarded", { makerId: account.metadata.makerId })
+          }
+          break
+        }
+
+        case "charge.refunded": {
+          const charge = event.data.object as Stripe.Charge
+          const orderId = charge.metadata?.orderId
+
+          if (orderId) {
+            await tx.order.update({
+              where: { id: orderId },
+              data: { status: "CANCELLED" },
+            })
+            businessEvent("order.refunded", {
+              orderId,
+              amountRefunded: charge.amount_refunded,
+              stripeChargeId: charge.id,
+            })
+            logger.info("Order refunded via Stripe", {
+              orderId,
+              amountRefunded: charge.amount_refunded,
+            })
+          }
+          break
+        }
+      }
     })
 
-    if (existing) {
-      logger.info("Duplicate webhook event skipped", { eventId: event.id, type: event.type })
-      return NextResponse.json({ received: true })
-    }
+    // ── Post-transaction side effects (safe to retry or lose) ──
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object as Stripe.Checkout.Session
+      const orderId = session.metadata?.orderId
 
-    await prisma.processedWebhookEvent.create({
-      data: { id: event.id, type: event.type },
-    })
-
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session
-        const orderId = session.metadata?.orderId
-
-        if (orderId) {
-          await prisma.order.update({
-            where: { id: orderId },
-            data: { status: "CONFIRMED" },
-          })
-          businessEvent("order.confirmed", { orderId })
-          logger.info("Order confirmed via Stripe webhook", { orderId })
-
-          // Send confirmation email
-          const order = await prisma.order.findUnique({
-            where: { id: orderId },
-            include: {
-              collector: { include: { user: { select: { email: true } } } },
-              items: {
-                include: {
-                  variant: {
-                    include: {
-                      work: {
-                        include: { maker: { select: { slug: true } } },
-                      },
+      if (orderId) {
+        const order = await prisma.order.findUnique({
+          where: { id: orderId },
+          include: {
+            collector: { include: { user: { select: { email: true } } } },
+            items: {
+              include: {
+                variant: {
+                  include: {
+                    work: {
+                      include: { maker: { select: { slug: true } } },
                     },
                   },
                 },
               },
             },
-          })
+          },
+        })
 
-          if (order) {
-            const emailItems = order.items.map((item) => ({
-              title: item.variant?.work.title || "Work",
-              makerName: (item.variant?.work.maker?.slug || "maker").replace(/-/g, " "),
-              price: formatCurrency(item.priceMinor),
-              leadTime: formatLeadTime(item.leadTimeDays),
-            }))
+        if (order) {
+          const emailItems = order.items.map((item) => ({
+            title: item.variant?.work.title || "Work",
+            makerName: (item.variant?.work.maker?.slug || "maker").replace(/-/g, " "),
+            price: formatCurrency(item.priceMinor),
+            leadTime: formatLeadTime(item.leadTimeDays),
+          }))
 
-            sendEmail({
-              to: order.collector.user.email,
-              subject: `Order confirmed — ${order.id.slice(-8).toUpperCase()}`,
-              react: OrderConfirmationEmail({
-                orderId: order.id,
-                orderUrl: `${process.env.NEXT_PUBLIC_APP_URL}/orders/${order.id}`,
-                items: emailItems,
-                total: formatCurrency(order.totalMinor),
-              }),
-            }).catch(() => {})
+          sendEmail({
+            to: order.collector.user.email,
+            subject: `Order confirmed — ${order.id.slice(-8).toUpperCase()}`,
+            react: OrderConfirmationEmail({
+              orderId: order.id,
+              orderUrl: `${process.env.NEXT_PUBLIC_APP_URL}/orders/${order.id}`,
+              items: emailItems,
+              total: formatCurrency(order.totalMinor),
+            }),
+          }).catch(() => {})
 
-            // Evaluate maker tiers after order confirmation
-            const makerIds = order.items.map((i) => i.makerId)
-            for (const mid of [...new Set(makerIds)]) {
-              evaluateMakerTier(mid).catch(() => {})
-            }
+          // Evaluate maker tiers after order confirmation
+          const makerIds = order.items.map((i) => i.makerId)
+          for (const mid of [...new Set(makerIds)]) {
+            evaluateMakerTier(mid).catch(() => {})
           }
         }
-        break
-      }
-
-      case "checkout.session.expired": {
-        const session = event.data.object as Stripe.Checkout.Session
-        const orderId = session.metadata?.orderId
-
-        if (orderId) {
-          await prisma.order.update({
-            where: { id: orderId },
-            data: { status: "CANCELLED" },
-          })
-          logger.info("Order cancelled (session expired)", { orderId })
-        }
-        break
-      }
-
-      case "account.updated": {
-        const account = event.data.object as Stripe.Account
-        if (account.metadata?.makerId && account.charges_enabled) {
-          await prisma.maker.update({
-            where: { id: account.metadata.makerId },
-            data: {
-              stripeOnboarded: true,
-              status: "LIVE",
-            },
-          })
-          businessEvent("maker.stripe_onboarded", { makerId: account.metadata.makerId })
-        }
-        break
-      }
-
-      case "charge.refunded": {
-        // Handle refunds initiated from Stripe dashboard (outside Atelier admin)
-        const charge = event.data.object as Stripe.Charge
-        const orderId = charge.metadata?.orderId
-
-        if (orderId) {
-          await prisma.order.update({
-            where: { id: orderId },
-            data: { status: "CANCELLED" },
-          })
-          businessEvent("order.refunded", {
-            orderId,
-            amountRefunded: charge.amount_refunded,
-            stripeChargeId: charge.id,
-          })
-          logger.info("Order refunded via Stripe", {
-            orderId,
-            amountRefunded: charge.amount_refunded,
-          })
-        }
-        break
       }
     }
   } catch (err: any) {
