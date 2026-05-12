@@ -3,6 +3,25 @@ import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { createVariantSchema } from "@/lib/validators/work"
 
+// GET — list variants for a work (public browsing)
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ slug: string }> }
+) {
+  const { slug } = await params
+
+  const work = await prisma.work.findFirst({
+    where: { slug, status: "PUBLISHED" },
+    include: {
+      variants: { select: { id: true, sku: true, priceMinor: true, currency: true, stock: true, madeToOrder: true } },
+    },
+  })
+
+  if (!work) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+  return NextResponse.json({ variants: work.variants })
+}
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ slug: string }> }

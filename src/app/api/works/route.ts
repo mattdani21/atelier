@@ -50,7 +50,7 @@ export async function GET(req: Request) {
 
   // Browse: return published works (any authenticated user, including collectors)
   // Makers see their own works; collectors/admins see all published works
-  const maker = session?.user
+  const maker = session?.user?.id
     ? await prisma.maker.findUnique({ where: { userId: session.user.id } })
     : null
 

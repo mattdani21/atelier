@@ -10,7 +10,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn: "/sign-in",
     error: "/auth/error",
   },
+  ...authConfig,
   callbacks: {
+    ...authConfig.callbacks,
     async jwt({ token, user }) {
       if (user) {
         token.role = user.role
@@ -20,11 +22,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async session({ session, token }) {
       if (session.user) {
-        session.user.role = token.role as typeof session.user.role
-        session.user.id = token.id as typeof session.user.id
+        session.user.role = (token.role as typeof session.user.role) || "COLLECTOR"
+        session.user.id = (token.id as string) || (token.sub as string) || ""
       }
       return session
     },
   },
-  ...authConfig,
 })
