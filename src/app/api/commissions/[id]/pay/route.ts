@@ -60,9 +60,9 @@ export async function POST(
     metadata: { commissionId: id, milestoneIndex: String(milestoneIndex) },
     payment_intent_data: {
       application_fee_amount: Math.round(milestone.amountMinor * 0.12),
-      transfer_data: {
-        destination: commission.maker.stripeAccountId || undefined,
-      },
+      ...(commission.maker.stripeAccountId
+        ? { transfer_data: { destination: commission.maker.stripeAccountId } }
+        : {}),
     },
   })
 

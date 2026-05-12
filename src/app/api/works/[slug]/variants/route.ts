@@ -23,11 +23,14 @@ export async function POST(
     return NextResponse.json({ error: "Validation failed", details: parsed.error.flatten() }, { status: 400 })
   }
 
+  // Note: attributes is a Prisma Json field — Zod produces Record<string,string>
+  // which is runtime-compatible but TypeScript can't match Prisma's branded InputJsonValue.
+  // Prisma accepts this at runtime; cast through any to satisfy the compiler.
   const variant = await prisma.workVariant.create({
     data: {
       workId: work.id,
       ...parsed.data,
-    },
+    } as any,
   })
 
   return NextResponse.json({ variant }, { status: 201 })

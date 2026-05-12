@@ -67,7 +67,7 @@ export async function POST(
       collector: { include: { user: { select: { email: true, name: true } } } },
       items: {
         include: {
-          maker: { include: { user: { select: { email: true } } } },
+          maker: { include: { user: { select: { email: true, name: true } } } },
         },
       },
     },

@@ -213,7 +213,7 @@ export async function getRefundEligibility(orderId: string): Promise<{
         include: {
           variant: {
             include: {
-              work: { select: { editionKind: true, status: true } },
+              work: { select: { editionKind: true, status: true, title: true } },
             },
           },
         },

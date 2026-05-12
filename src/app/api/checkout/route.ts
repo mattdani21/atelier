@@ -51,7 +51,7 @@ export async function POST(req: Request) {
       currency: "USD",
       items: {
         create: collector.cart.items.map((item) => ({
-          workVariantId: item.variantId,
+          workVariantId: item.workVariantId,
           makerId: item.variant.work.makerId,
           priceMinor: item.variant.priceMinor * item.quantity,
           leadTimeDays: item.variant.work.leadTimeDays,
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
       currency: "usd",
       product_data: {
         name: item.variant.work.title,
-        metadata: { workVariantId: item.variantId, makerId: item.variant.work.makerId },
+        metadata: { workVariantId: item.workVariantId, makerId: item.variant.work.makerId },
       },
       unit_amount: item.variant.priceMinor,
     },
@@ -93,9 +93,9 @@ export async function POST(req: Request) {
       application_fee_amount: Math.round(
         (totalMinor * (collector.cart.items[0]?.variant.work.maker.platformFeeBps || 1200)) / 10000
       ),
-      transfer_data: {
-        destination: collector.cart.items[0]?.variant.work.maker.stripeAccountId || undefined,
-      },
+      ...(collector.cart.items[0]?.variant.work.maker.stripeAccountId
+        ? { transfer_data: { destination: collector.cart.items[0].variant.work.maker.stripeAccountId } }
+        : {}),
       metadata: { orderId: order.id },
     },
     // For multi-maker orders with Connect, we need separate transfers
