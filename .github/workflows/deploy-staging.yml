@@ -1,0 +1,118 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [main]
+
+concurrency: staging
+
+jobs:
+  test:
+    name: Unit + E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: atelier
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma db push --force-reset --accept-data-loss
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/atelier
+      - run: npm test
+      - run: npx playwright install chromium --with-deps
+      - run: npx playwright test
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/atelier
+          AUTH_SECRET: "test-secret-32-chars-minimum!!"
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIP }}
+          service_account: ${{ vars.GCP_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push
+        run: |
+          gcloud builds submit \
+            --tag ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-staging:${{ github.sha }} \
+            --tag ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-staging:latest
+
+      - name: Run migrations
+        run: |
+          DATABASE_URL="$(gcloud secrets versions access latest --secret=atelier-staging-db-url)"
+          docker run --rm \
+            -e DATABASE_URL="$DATABASE_URL" \
+            ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-staging:${{ github.sha }} \
+            npx prisma migrate deploy
+
+      - name: Deploy to Cloud Run (0% traffic)
+        run: |
+          gcloud run deploy atelier-staging \
+            --image ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-staging:${{ github.sha }} \
+            --platform managed \
+            --region ${{ vars.GCP_REGION }} \
+            --allow-unauthenticated \
+            --no-traffic \
+            --set-secrets="AUTH_SECRET=atelier-auth-secret:latest" \
+            --set-secrets="STRIPE_SECRET_KEY=atelier-stripe-secret:latest" \
+            --set-secrets="STRIPE_WEBHOOK_SECRET=atelier-stripe-webhook:latest" \
+            --set-secrets="RESEND_API_KEY=atelier-resend-key:latest" \
+            --set-cloudsql-instances=${{ vars.GCP_PROJECT }}:${{ vars.GCP_REGION }}:atelier-staging \
+            --service-account=atelier-cloud-run@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com \
+            --revision-suffix=${{ github.sha }}
+
+      - name: Health check
+        run: |
+          # Get the revision URL and test
+          REV_URL=$(gcloud run revisions describe atelier-staging-${{ github.sha }} \
+            --region ${{ vars.GCP_REGION }} \
+            --format='value(status.url)')
+          for i in $(seq 1 20); do
+            STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$REV_URL/api/health")
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed"
+              exit 0
+            fi
+            echo "Attempt $i: got $STATUS, retrying..."
+            sleep 3
+          done
+          echo "Health check failed — aborting traffic shift"
+          exit 1
+
+      - name: Shift traffic
+        run: |
+          gcloud run services update-traffic atelier-staging \
+            --region ${{ vars.GCP_REGION }} \
+            --to-revisions=atelier-staging-${{ github.sha }}=100
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Deploy failed at step $GITHUB_STEP — keeping previous revision at 100% traffic."
+          # Previous revision already serves 100% traffic since we deployed with --no-traffic.
+          # No action needed; the old revision stays live.

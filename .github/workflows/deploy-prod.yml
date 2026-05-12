@@ -1,0 +1,106 @@
+name: Deploy Production
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency: production
+
+jobs:
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    environment: production  # Requires manual approval gate in repo settings
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIP }}
+          service_account: ${{ vars.GCP_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push
+        run: |
+          gcloud builds submit \
+            --tag ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-prod:${{ github.ref_name }} \
+            --tag ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-prod:latest
+
+      - name: Run migrations
+        run: |
+          DATABASE_URL="$(gcloud secrets versions access latest --secret=atelier-prod-db-url)"
+          docker run --rm \
+            -e DATABASE_URL="$DATABASE_URL" \
+            ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-prod:${{ github.ref_name }} \
+            npx prisma migrate deploy
+
+      - name: Deploy to Cloud Run (0% traffic)
+        run: |
+          gcloud run deploy atelier-prod \
+            --image ${{ vars.GCR_HOST }}/${{ vars.GCP_PROJECT }}/atelier-prod:${{ github.ref_name }} \
+            --platform managed \
+            --region ${{ vars.GCP_REGION }} \
+            --allow-unauthenticated \
+            --no-traffic \
+            --set-secrets="AUTH_SECRET=atelier-auth-secret:latest" \
+            --set-secrets="STRIPE_SECRET_KEY=atelier-stripe-live-secret:latest" \
+            --set-secrets="STRIPE_WEBHOOK_SECRET=atelier-stripe-live-webhook:latest" \
+            --set-secrets="RESEND_API_KEY=atelier-resend-key:latest" \
+            --set-cloudsql-instances=${{ vars.GCP_PROJECT }}:${{ vars.GCP_REGION }}:atelier-prod \
+            --service-account=atelier-cloud-run@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com \
+            --min-instances=1 \
+            --concurrency=80 \
+            --revision-suffix=${{ github.ref_name }}
+
+      - name: Health check
+        run: |
+          REV_URL=$(gcloud run revisions describe atelier-prod-${{ github.ref_name }} \
+            --region ${{ vars.GCP_REGION }} \
+            --format='value(status.url)')
+          for i in $(seq 1 20); do
+            STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$REV_URL/api/health")
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed"
+              exit 0
+            fi
+            echo "Attempt $i: got $STATUS, retrying..."
+            sleep 3
+          done
+          echo "Health check failed — aborting traffic shift"
+          exit 1
+
+      - name: Gradual traffic shift (10% → 50% → 100%)
+        run: |
+          echo "Shifting 10% traffic..."
+          gcloud run services update-traffic atelier-prod \
+            --region ${{ vars.GCP_REGION }} \
+            --to-revisions=atelier-prod-${{ github.ref_name }}=10
+
+          # Soak for 10 minutes
+          sleep 600
+
+          echo "Shifting 50% traffic..."
+          gcloud run services update-traffic atelier-prod \
+            --region ${{ vars.GCP_REGION }} \
+            --to-revisions=atelier-prod-${{ github.ref_name }}=50
+
+          # Soak for 10 minutes
+          sleep 600
+
+          echo "Shifting 100% traffic..."
+          gcloud run services update-traffic atelier-prod \
+            --region ${{ vars.GCP_REGION }} \
+            --to-revisions=atelier-prod-${{ github.ref_name }}=100
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Deploy failed at step $GITHUB_STEP — rolling back to previous revision."
+          gcloud run services update-traffic atelier-prod \
+            --region ${{ vars.GCP_REGION }} \
+            --to-latest=false

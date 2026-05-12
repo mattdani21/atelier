@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Atelier
+
+A curated marketplace where craftspeople sell their work. Premium, invite-only, built for makers who care about provenance.
+
+## Stack
+
+- **Framework:** Next.js 16 (App Router), React 19, TypeScript
+- **Styling:** Tailwind CSS v4, shadcn/ui v4
+- **Database:** PostgreSQL + Prisma ORM
+- **Auth:** Auth.js v5 (magic link via Resend)
+- **Payments:** Stripe Connect
+- **Infra:** Docker, Cloud Run, Cloud SQL, GCS, Sentry
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env .env.local      # Edit with your values
+npm install
+npx prisma generate
+npx prisma db push
+npm run dev              # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Required env vars
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `AUTH_SECRET` | Auth.js JWT encryption key (≥32 chars) |
+| `AUTH_URL` | App URL for callback resolution |
+| `STRIPE_SECRET_KEY` | Stripe secret key |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key |
+| `RESEND_API_KEY` | Resend API key for magic link emails |
+| `NEXT_PUBLIC_APP_URL` | Public app URL |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN (optional) |
+| `GCS_BUCKET` | GCS bucket for uploads (optional for dev) |
+| `GCS_SERVICE_ACCOUNT_KEY` | GCS service account key (base64) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Testing
 
-## Learn More
+```bash
+npm test                     # vitest (unit)
+npm run test:e2e             # playwright (E2E)
+npm run test:e2e:full        # seed + E2E
 
-To learn more about Next.js, take a look at the following resources:
+# Single E2E file:
+npx playwright test e2e/purchase.spec.ts
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Docs
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `docs/P1.3-provisioning.md` — **Real service provisioning guide** (Matt, start here)
+- `docs/runbook.md` — Operational runbook (rollback, refund, webhook replay)
+- `STATUS.md` — Current P-level progress
+- `WORKLOG.md` — Session-by-session log
 
-## Deploy on Vercel
+## Deploy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# Build Docker image
+docker build -t atelier .
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Staging — push to main, CI auto-deploys via deploy-staging.yml
+# Production — tag v* and push, CI deploys with approval gate via deploy-prod.yml
+```
+
+See `.github/workflows/` for the full deploy pipelines (Cloud Run + Cloud SQL migrations + gradual traffic shift with health gates).
