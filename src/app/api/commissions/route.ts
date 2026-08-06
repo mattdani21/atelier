@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { submitCommissionSchema } from "@/lib/validators/commission"
 import { logger, businessEvent } from "@/lib/logger"
@@ -8,6 +8,8 @@ import { logger, businessEvent } from "@/lib/logger"
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const collector = await prisma.collector.findUnique({ where: { userId: session.user.id } })
   if (!collector) return NextResponse.json({ error: "No collector profile" }, { status: 404 })
@@ -48,6 +50,8 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const { searchParams } = new URL(req.url)
   const role = searchParams.get("role") || "collector"

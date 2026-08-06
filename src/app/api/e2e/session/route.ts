@@ -10,6 +10,7 @@
 import { NextResponse } from "next/server"
 import { encode } from "@auth/core/jwt"
 import { prisma } from "@/lib/prisma"
+import type { Role } from "@/generated/prisma/client"
 
 interface TestUserRequest {
   id: string
@@ -60,15 +61,16 @@ export async function POST(req: Request) {
 }
 
 async function ensureTestUser(user: TestUserRequest) {
+  const role = user.role as Role
   await prisma.user.upsert({
     where: { id: user.id },
     create: {
       id: user.id,
       email: user.email,
       name: user.name,
-      role: user.role,
+      role,
     },
-    update: { role: user.role, name: user.name },
+    update: { role, name: user.name },
   })
 
   if (user.role === "MAKER") {

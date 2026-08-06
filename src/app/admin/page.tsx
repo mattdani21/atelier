@@ -162,6 +162,9 @@ export default async function AdminDashboardPage() {
             <a href="/admin/testimonials" className="text-sm px-4 py-2 border border-border rounded-md hover:bg-surface-raised transition-colors">
               Moderate testimonials
             </a>
+            <a href="/admin/invites" className="text-sm px-4 py-2 border border-border rounded-md hover:bg-surface-raised transition-colors">
+              Issue invites
+            </a>
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import Stripe from "stripe"
 import { logger } from "@/lib/logger"
@@ -14,6 +14,8 @@ export async function POST(
 ) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const { id } = await params
   const body = await req.json()

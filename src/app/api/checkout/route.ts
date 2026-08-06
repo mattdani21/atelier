@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import Stripe from "stripe"
 import { logger } from "@/lib/logger"
@@ -13,6 +13,8 @@ export async function POST(req: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   // Get user's cart
   const collector = await prisma.collector.findUnique({
