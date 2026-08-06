@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import Stripe from "stripe"
+import { getStripe } from "@/lib/stripe"
 import { logger, businessEvent } from "@/lib/logger"
 import { sendEmail } from "@/lib/email"
 import { OrderConfirmationEmail } from "@/emails/order-confirmation"
 import { formatCurrency, formatLeadTime } from "@/lib/utils"
 import { evaluateMakerTier } from "@/lib/tiers"
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-04-30.basil" as any,
-})
 
 export async function POST(req: Request) {
   const body = await req.text()
@@ -18,7 +15,7 @@ export async function POST(req: Request) {
   let event: Stripe.Event
 
   try {
-    event = stripe.webhooks.constructEvent(
+    event = getStripe().webhooks.constructEvent(
       body,
       sig,
       process.env.STRIPE_WEBHOOK_SECRET!

@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
-import Stripe from "stripe"
+import { getStripe } from "@/lib/stripe"
 import { logger } from "@/lib/logger"
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-04-30.basil" as any,
-})
 
 export async function POST(req: Request) {
   const session = await getSession()
@@ -21,7 +17,7 @@ export async function POST(req: Request) {
   let accountId = maker.stripeAccountId
 
   if (!accountId) {
-    const account = await stripe.accounts.create({
+    const account = await getStripe().accounts.create({
       type: "standard",
       country: maker.shippingOrigin || "US",
       email: session.user.email!,
@@ -36,7 +32,7 @@ export async function POST(req: Request) {
   }
 
   // Create account link for onboarding
-  const accountLink = await stripe.accountLinks.create({
+  const accountLink = await getStripe().accountLinks.create({
     account: accountId,
     refresh_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/settings?stripe=refresh`,
     return_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/settings?stripe=complete`,

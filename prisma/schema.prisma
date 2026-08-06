@@ -33,12 +33,44 @@ model User {
   updatedAt     DateTime   @updatedAt
 
   // Relations
-  maker       Maker?
-  collector   Collector?
-  accounts    Account[]
-  sessions    Session[]
+  maker             Maker?
+  collector         Collector?
+  accounts          Account[]
+  sessions          Session[]
+  inviteRedemptions InviteRedemption[]
 
   @@map("users")
+}
+
+// Invite-only access (M2): codes issued by admins, redeemed by email.
+// A redemption upgrades the user's role (never downgrades); the sign-in
+// provider refuses to send magic links to emails with no non-GUEST role.
+model InviteCode {
+  id          String            @id @default(cuid())
+  code        String            @unique
+  role        Role              @default(COLLECTOR)
+  maxUses     Int               @default(1)
+  usedCount   Int               @default(0)
+  expiresAt   DateTime?
+  createdById String?
+  createdAt   DateTime          @default(now())
+
+  redemptions InviteRedemption[]
+
+  @@map("invite_codes")
+}
+
+model InviteRedemption {
+  id        String     @id @default(cuid())
+  inviteId  String
+  userId    String
+  email     String
+  createdAt DateTime   @default(now())
+
+  invite InviteCode @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("invite_redemptions")
 }
 
 // Auth.js models
