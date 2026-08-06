@@ -24,7 +24,10 @@ P0 complete ✅ and P1 code-complete/verified (per `git log`):
 
 ## Test command
 
-`npm test` (vitest unit) — full suite: `npm run test:e2e` (Playwright; `npm run test:e2e:full` = seed + E2E). CI also runs `npm run lint`, `npx tsc --noEmit`, `npx tsc --noEmit -p tsconfig.build.json`, `npm run build`.
+`npx prisma generate && npm test` (vitest unit) — `npx prisma generate` needs `DATABASE_URL` in env (any value works for unit tests; the generated client is gitignored). Full suite: `npm run test:e2e` (Playwright; `npm run test:e2e:full` = seed + E2E). CI also runs `npm run lint`, `npx tsc --noEmit`, `npx tsc --noEmit -p tsconfig.build.json`, `npm run build`.
+
+> Verified 2026-08-06 (orchestrator Step-4): 63/63 unit tests pass after `prisma generate`.
+> The bare `npm test` command cannot pass on a fresh clone without the generate step.
 
 ## Run command
 
