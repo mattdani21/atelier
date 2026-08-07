@@ -12,10 +12,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger, businessEvent } from "@/lib/logger"
 import Stripe from "stripe"
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-04-30.basil" as any,
-})
+import { getStripe } from "@/lib/stripe"
 
 export type RefundSource = "admin" | "maker" | "collector_request"
 
@@ -103,11 +100,11 @@ export async function processRefund(req: RefundRequest): Promise<RefundResult> {
 
   try {
     // Fetch the Stripe session to get the payment intent
-    const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId)
+    const session = await getStripe().checkout.sessions.retrieve(order.stripeSessionId)
     const paymentIntentId = session.payment_intent as string
 
     if (paymentIntentId) {
-      const refund = await stripe.refunds.create({
+      const refund = await getStripe().refunds.create({
         payment_intent: paymentIntentId,
         amount: refundAmount,
         reason: "requested_by_customer",

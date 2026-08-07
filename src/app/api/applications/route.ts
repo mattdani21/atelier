@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { submitApplicationSchema } from "@/lib/validators/application"
 import { logger, businessEvent } from "@/lib/logger"
@@ -12,6 +12,8 @@ export async function POST(req: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   // ── P2.1: Rate limiting — 3 applications per day ───────────
   const rateCheck = await RateLimiters.applicationSubmit(session.user.id)
@@ -115,6 +117,8 @@ export async function GET(req: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const maker = await prisma.maker.findUnique({
     where: { userId: session.user.id },

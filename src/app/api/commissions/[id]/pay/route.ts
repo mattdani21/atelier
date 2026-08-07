@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
-import Stripe from "stripe"
+import { getStripe } from "@/lib/stripe"
 import { logger } from "@/lib/logger"
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-04-30.basil" as any,
-})
 
 export async function POST(
   req: Request,
@@ -14,6 +10,8 @@ export async function POST(
 ) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const { id } = await params
   const body = await req.json()
@@ -41,7 +39,7 @@ export async function POST(
     return NextResponse.json({ error: "Milestone already paid" }, { status: 400 })
   }
 
-  const stripeSession = await stripe.checkout.sessions.create({
+  const stripeSession = await getStripe().checkout.sessions.create({
     mode: "payment",
     payment_method_types: ["card"],
     line_items: [{

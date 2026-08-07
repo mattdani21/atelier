@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
-import Stripe from "stripe"
+import { getStripe } from "@/lib/stripe"
 import { logger } from "@/lib/logger"
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-04-30.basil" as any,
-})
 
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   // Get user's cart
   const collector = await prisma.collector.findUnique({
@@ -82,7 +80,7 @@ export async function POST(req: Request) {
   }))
 
   // Create Stripe Checkout session with Connect transfers
-  const stripeSession = await stripe.checkout.sessions.create({
+  const stripeSession = await getStripe().checkout.sessions.create({
     mode: "payment",
     payment_method_types: ["card"],
     line_items: lineItems,

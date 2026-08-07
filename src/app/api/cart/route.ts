@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth-utils"
+import { getSession, guestDenied } from "@/lib/auth-utils"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 
@@ -9,6 +9,8 @@ export async function GET() {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const collector = await prisma.collector.findUnique({
     where: { userId: session.user.id },
@@ -47,6 +49,8 @@ export async function POST(req: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const body = await req.json()
   const { workVariantId, quantity = 1, forceSingleMaker } = body
@@ -140,6 +144,8 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const body = await req.json()
   const { cartItemId, quantity } = body
@@ -165,6 +171,8 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession()
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const denied = guestDenied(session)
+  if (denied) return denied
 
   const { searchParams } = new URL(req.url)
   const cartItemId = searchParams.get("id")

@@ -14,10 +14,10 @@ Launch Atelier as the invite-only marketplace where craftspeople sell their work
 
 ### M2 — Invite-only access flow
 
-- [ ] Implement invite-code issuance (admin) and redemption, gating sign-up at `src/app/apply/` and `src/app/sign-in/` so no one can register without an invite
-- [ ] Enforce role gates (GUEST/COLLECTOR/MAKER/CURATOR/ADMIN) on browse, purchase, and maker surfaces in `src/middleware.ts` and the API routes
-- [ ] Add E2E coverage: invite redemption happy path + rejected self-signup, in `e2e/`
-*Definition of done:* self-service registration without an invite returns a clear rejection; a redeemed invite produces the expected role; E2E suite stays 22/22 or grows.
+- [x] Implement invite-code issuance (admin) and redemption, gating sign-up at `src/app/apply/` and `src/app/sign-in/` so no one can register without an invite
+- [x] Enforce role gates (GUEST/COLLECTOR/MAKER/CURATOR/ADMIN) on browse, purchase, and maker surfaces in `src/middleware.ts` and the API routes
+- [x] Add E2E coverage: invite redemption happy path + rejected self-signup, in `e2e/` (invites.spec.ts, 7 tests)
+*Definition of done:* self-service registration without an invite returns a clear rejection; a redeemed invite produces the expected role; E2E suite stays 22/22 or grows. **→ 29/29.**
 
 ### M3 — Maker onboarding
 

@@ -175,6 +175,18 @@ async function seed() {
     }
   }
 
+  // ── Invite codes ────────────────────────────────────────────
+  // Known code so dev/staging smoke tests can sign in (M2).
+  await prisma.inviteCode.upsert({
+    where: { code: "ATELIER-E2EINVITE" },
+    update: {},
+    create: {
+      code: "ATELIER-E2EINVITE",
+      role: "COLLECTOR",
+      maxUses: 100,
+    },
+  })
+
   console.log("✅ Seed complete.")
   console.log(`   Collector: ${USERS.collector.email}`)
   console.log(`   Maker 1:   ${USERS.maker.email}`)
