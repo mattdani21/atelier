@@ -14,7 +14,8 @@ P0 complete ✅, P1 code-complete/verified ✅, M1.4 done ✅, M2 (invite-only) 
 ## Broken / incomplete
 
 - `STATUS.md` (2026-05-12) and `WORKLOG.md` (2026-05-12) are stale: they report "1/22 E2E pass" and "only 1 unit test", but commits 74f67c8/2edb842 completed P1 (22/22 E2E, 63 unit tests) and 6c73676 added Docker — none reflected
-- Lint is not clean on main: 91 pre-existing `@typescript-eslint/no-explicit-any` errors across e2e specs, admin consoles, and seeds (CI runs lint but it has been red; M2 adds zero new ones)
+- Lint is not clean on main: pre-existing `@typescript-eslint/no-explicit-any` errors across e2e specs, admin consoles, and seeds (CI runs lint but it has been red; M2 adds zero new ones)
+- ~~`.github/workflows/deploy.yml` is a legacy GCP_SA_KEY-based deploy that also triggers on every main push~~ — removed (M1.4): `deploy-staging.yml` is the single main-push workflow; `deploy-prod.yml` handles tagged releases
 - P1.3 real services not provisioned — `docs/P1.3-provisioning.md` has exact gcloud/console commands for all 7 services, awaiting Matt
 - P2 (rate limiting, image moderation, backups, audit hardening, staging seed, dashboard) code-complete but never exercised; P3/P4 not started
 - Cart UX gap (STATUS.md): cart cleared at checkout-session creation, so abandoned Stripe checkouts lose the cart and the order stays PENDING until session-expiry webhook
